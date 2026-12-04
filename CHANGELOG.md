@@ -2,16 +2,38 @@
 
 ## 1.3.7 — 2026-12-04
 
-起因：鹊桥 AI 2026-11-24 的 Windows 实测教程踩到两个坑；夸克网盘隐私政策 2026-11-30 生效的新版写明 Skill 的「提问内容」可以不传。
+这一版修了 Windows 上装不上、没登录时链接验不了两个坑，并且**默认不再把你的原话发给夸克**。
 
-### Changed
-- **默认不把用户原话传给夸克**：`check_links.py` 的 `--session-input` 改为可选、默认不传；SKILL.md 公共参数只带 `--session-id`，用户明确同意才加 `--session-input`。依据：夸克网盘隐私政策第二部分（九）写明「提问内容」仅用于岳鹰质量监控、并非 CLI 执行网盘功能所必需、可以配置不传；官方 CLI 1.0.26 的 `--help` 也标注为可选。README 中英文「数据与隐私」同步改写。
-- **Windows 找不到 bash**：新增 `find_bash()`。Windows 上优先找 Git for Windows 的 `bash.exe`（由 `git.exe` 位置推出、`ProgramFiles`、`ProgramFiles(x86)`、`LocalAppData\Programs\Git`），跳过 System32 / WindowsApps 下的 WSL 入口；PowerShell 默认 PATH 里没有 bash 也能装。找不到时报错写明怎么修。`find_quark_cli.py --json` 新增 `bash` 字段，SKILL.md 里所有 `install.sh` 调用改用这个路径。
-- **未登录时预检不再静默全变「未验证」**：官方 CLI 未登录返回 `-103` 时，`check_links.py` 返回 `needs_login: true` 和提示；SKILL.md 要求先引导官方 `login`，登录后用同一份搜索结果重跑预检。文档里「客态模式不需要登录」的说法已更正。
-- 兜底下载地址与 README 下载地址更新为官方 1.0.26（2026-12-04 官方 `skill_config` 返回），沙箱里实测自动安装 + `--help` 通过。
+> 起因：[鹊桥 AI 的 Windows 实测教程](https://queqiaoaiai.com/docs/tech/quark-search-save-skill-guide.html)踩到的两个坑，以及夸克网盘隐私政策 2026-11-30 起生效的新版。
 
-### Tests
-- 新增 12 项：Windows bash 查找（Git 目录、由 git.exe 推导、跳过 WSL、回退 PATH）、`--json` 带 `bash`、安装时用找到的 bash 路径、找不到时的报错、`-103` → `needs_login`、默认不传 `--session-input`、`--session-input` 非必填。共 76 项全过。
+### 升级后你会感觉到的变化
+
+#### 1. 隐私：默认不把你的原话交给夸克
+- **以前**：每次调夸克官方 CLI，都会用 `--session-input` 把你的原始提问一并传过去。
+- **现在**：默认不传，只传会话 ID。你明确说同意时才传。
+- **依据**：[夸克网盘隐私政策](https://terms.alicdn.com/legal-agreement/terms/privacy_policy_full/20251218102539837/20251218102539837.html)第二部分（九）写明，这段「提问内容」只用于质量监控，**不是执行网盘功能所必需的**，可以选择不传；官方 CLI 1.0.26 的 `--help` 也把它标为「可选」。
+
+#### 2. Windows：PowerShell 里也能直接装
+- **以前**：装了 Git for Windows，但 PowerShell 的 PATH 里没有 bash，安装会报「没有找到 bash」，只能手动改 PATH。
+- **现在**：自动去 Git for Windows 的安装目录找 `bash.exe`，并避开 System32 里的 WSL 入口。真找不到时，报错会直接告诉你怎么修。
+
+#### 3. 没登录时，会先让你登录再验链接
+- **以前**：官方 CLI 没登录时返回 `-103`，所有候选链接只能标「未验证」，失效链接也剔不掉，用户不知道为什么。
+- **现在**：识别出「未登录」后先引导你走官方登录，登录完用**同一份**搜索结果重新预检，不用重新搜。
+- 文档里「预检不需要登录」的旧说法已更正。
+
+#### 4. 官方 Skill 跟到 1.0.26
+- 自动安装的兜底地址和 README 下载地址都更新到官方 1.0.26。
+- 已实测：1.0.26 能自动安装、`--help` 正常。登录状态下的完整流程仍以 1.0.25 的实测为准。
+
+### 我需要做什么？
+- **已经在用**：更新本 Skill 即可（`npx skills add TTNAN/quark-skill -g -y`，或重新复制 `skills/quark-search-save/` 整个目录）。不用改任何配置。
+- **想继续把原话发给夸克**：在对话里明确告诉智能体就行。
+
+### 给开发者
+- `check_links.py`：`--session-input` 改为可选；未登录时输出里多了 `needs_login: true` 和 `hint`。
+- `find_quark_cli.py --json` 多了 `bash` 字段；SKILL.md 里所有 `install.sh` 都改用这个路径运行。
+- 测试 64 → 76 项，全部通过。
 
 ## 1.3.6 — 2026-11-13
 
