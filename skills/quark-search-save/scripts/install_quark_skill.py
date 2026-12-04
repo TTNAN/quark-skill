@@ -22,11 +22,14 @@ import urllib.request
 import zipfile
 from urllib.parse import urlparse
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from find_quark_cli import find_bash  # noqa: E402
+
 SKILL_NAME = "quarkclouddrive"
 CLI_REL = os.path.join("scripts", "quark-drive.cjs")
 CONFIG_URL = "https://open-api-drive.quark.cn/agent/v1/skill_config"
-# 官方配置接口不可用时的兜底地址（官方页面公布的 1.0.25 版）
-FALLBACK_ZIP = "https://pdds.quark.cn/download/stfile/eekkigineefiegmgo/quarkclouddrive-1.0.25.zip"
+# 官方配置接口不可用时的兜底地址（2026-12-04 官方 skill_config 返回的 1.0.26 版）
+FALLBACK_ZIP = "https://pdds.quark.cn/download/stfile/ttzzzutz9tuxtv8vn/quarkclouddrive-1.0.26.zip"
 OFFICIAL_PAGE = "https://b.quark.cn/apps/quarkcloud_skill_info/routes/V-sc7gOBT"
 UA = "quark-search-save-skill"
 
@@ -124,7 +127,12 @@ def _run(cmd, timeout):
                           timeout=timeout)
 
 
-def run_official_setup(skill_dir, timeout=600, run=_run, which=shutil.which):
+BASH_HINT = ("没有找到 bash。Windows 请先安装 Git for Windows（https://git-scm.com/download/win）；"
+             "已经装了的话，在 Git Bash 里运行，或在 PowerShell 里先执行 "
+             "$env:Path = \"C:\\Program Files\\Git\\bin;\" + $env:Path 再重试")
+
+
+def run_official_setup(skill_dir, timeout=600, run=_run, which=shutil.which, bash=None):
     """运行官方 install.sh，并自己验证结果。
 
     成功标准不依赖官方脚本的输出格式：install.sh 退出码为 0、
@@ -135,10 +143,11 @@ def run_official_setup(skill_dir, timeout=600, run=_run, which=shutil.which):
     cli = os.path.join(skill_dir, CLI_REL)
     if not os.path.isfile(script):
         raise InstallError("官方包里没有 scripts/install.sh")
-    if not which("bash"):
-        raise InstallError("没有找到 bash，请手动运行官方 scripts/install.sh")
+    bash = bash or find_bash(which=which)
+    if not bash:
+        raise InstallError(BASH_HINT)
     try:
-        proc = run(["bash", script], timeout)
+        proc = run([bash, script], timeout)
     except subprocess.TimeoutExpired:
         raise InstallError("官方 install.sh 超时")
 

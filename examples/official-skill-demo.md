@@ -4,13 +4,13 @@
 
 ## 这是什么
 
-夸克网盘 Skill 把夸克网盘接进 AI Agent，一句话完成搜文件、存资料、整理相册、生成分享链接等网盘操作。转存一步走的就是本仓库依赖的官方 Skill（`quarkclouddrive`，当前下载包版本 1.0.25）。
+夸克网盘 Skill 把夸克网盘接进 AI Agent，一句话完成搜文件、存资料、整理相册、生成分享链接等网盘操作。转存一步走的就是本仓库依赖的官方 Skill（`quarkclouddrive`，当前下载包版本 1.0.26）。
 
 ## 安装（官方页的原话）
 
 在 Agent 里输入：
 
-> 请安装 夸克网盘Skill,并授权账号 技能地址：https://pdds.quark.cn/download/stfile/eekkigineefiegmgo/quarkclouddrive-1.0.25.zip
+> 请安装 夸克网盘Skill,并授权账号 技能地址：https://pdds.quark.cn/download/stfile/ttzzzutz9tuxtv8vn/quarkclouddrive-1.0.26.zip
 
 绑定网址是 pan.quark.cn。完成授权后，直接告诉 AI 你的需求就行。
 

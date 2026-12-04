@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.7 — 2026-12-04
+
+起因：鹊桥 AI 2026-11-24 的 Windows 实测教程踩到两个坑；夸克网盘隐私政策 2026-11-30 生效的新版写明 Skill 的「提问内容」可以不传。
+
+### Changed
+- **默认不把用户原话传给夸克**：`check_links.py` 的 `--session-input` 改为可选、默认不传；SKILL.md 公共参数只带 `--session-id`，用户明确同意才加 `--session-input`。依据：夸克网盘隐私政策第二部分（九）写明「提问内容」仅用于岳鹰质量监控、并非 CLI 执行网盘功能所必需、可以配置不传；官方 CLI 1.0.26 的 `--help` 也标注为可选。README 中英文「数据与隐私」同步改写。
+- **Windows 找不到 bash**：新增 `find_bash()`。Windows 上优先找 Git for Windows 的 `bash.exe`（由 `git.exe` 位置推出、`ProgramFiles`、`ProgramFiles(x86)`、`LocalAppData\Programs\Git`），跳过 System32 / WindowsApps 下的 WSL 入口；PowerShell 默认 PATH 里没有 bash 也能装。找不到时报错写明怎么修。`find_quark_cli.py --json` 新增 `bash` 字段，SKILL.md 里所有 `install.sh` 调用改用这个路径。
+- **未登录时预检不再静默全变「未验证」**：官方 CLI 未登录返回 `-103` 时，`check_links.py` 返回 `needs_login: true` 和提示；SKILL.md 要求先引导官方 `login`，登录后用同一份搜索结果重跑预检。文档里「客态模式不需要登录」的说法已更正。
+- 兜底下载地址与 README 下载地址更新为官方 1.0.26（2026-12-04 官方 `skill_config` 返回），沙箱里实测自动安装 + `--help` 通过。
+
+### Tests
+- 新增 12 项：Windows bash 查找（Git 目录、由 git.exe 推导、跳过 WSL、回退 PATH）、`--json` 带 `bash`、安装时用找到的 bash 路径、找不到时的报错、`-103` → `needs_login`、默认不传 `--session-input`、`--session-input` 非必填。共 76 项全过。
+
 ## 1.3.6 — 2026-11-13
 
 ### Changed

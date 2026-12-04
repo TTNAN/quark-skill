@@ -68,7 +68,7 @@ or install it by hand into your agent's **global** skills directory:
 
 ```bash
 mkdir -p ~/.claude/skills/quarkclouddrive && cd ~/.claude/skills/quarkclouddrive
-curl -L -o /tmp/quarkclouddrive.zip "https://pdds.quark.cn/download/stfile/eekkigineefiegmgo/quarkclouddrive-1.0.25.zip"
+curl -L -o /tmp/quarkclouddrive.zip "https://pdds.quark.cn/download/stfile/ttzzzutz9tuxtv8vn/quarkclouddrive-1.0.26.zip"
 unzip -o /tmp/quarkclouddrive.zip && bash scripts/install.sh   # needs/installs Node.js 16+
 ```
 
@@ -112,7 +112,7 @@ later:      get-share-update-files → saveas-update   save only what's new
 ```bash
 python3 skills/quark-search-save/scripts/pansou_search.py --kw "linear algebra" --limit 10 --json > /tmp/qs.json
 python3 skills/quark-search-save/scripts/check_links.py --cli <official CLI path> \
-    --session-input "<your original request>" --session-id "<session id>" --input /tmp/qs.json --keep 5
+    --session-id "<session id>" --input /tmp/qs.json --keep 5
 python3 skills/quark-search-save/scripts/find_quark_cli.py --json
 ```
 
@@ -132,7 +132,7 @@ For self-hosting PanSou, see [fish2018/pansou](https://github.com/fish2018/panso
 ## Privacy
 
 - PanSou receives only the search keyword.
-- Quark receives share links, passcodes and the session parameters the official CLI requires — sent by the official CLI itself.
+- Quark receives share links, passcodes and a session id — sent by the official CLI itself. **Your original request is not sent by default**: Quark Drive's privacy policy (effective 2026-11-30, section 2(9)) says the request text is only used for quality monitoring and is not required, and the official CLI marks `--session-input` optional. It is passed only if you explicitly agree.
 - On first install, `open-api-drive.quark.cn` and `pdds.quark.cn` are contacted; the official script may install Node.js from NodeSource.
 - This repo never reads or stores cookies, tokens or account data.
 

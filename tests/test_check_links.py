@@ -19,6 +19,7 @@ STOKEN = {"code": -803, "msg": "获取分享详情失败: errno=41008, message=s
 PASSTHRU = {"code": 41006, "msg": "分享不存在", "type": "result"}
 EMPTY = {"code": 0, "msg": "成功", "type": "result",
          "data": {"token_info": {"title": "x"}, "share_info": {"file_num": 0}, "file_count": 0, "files": []}}
+NOT_LOGGED_IN = {"code": -103, "msg": "未登录，请先执行 login 命令完成登录授权", "type": "result"}
 RUNTIME = {"code": -104, "msg": "无法识别当前 Agent 环境，禁止继续使用", "action": "runtime", "type": "result"}
 
 
@@ -119,3 +120,41 @@ def test_run_cli_decodes_utf8_with_replace():
         return P()
     cl.run_cli("cli", {"url": "https://pan.quark.cn/s/x"}, "q", "s", runner=runner)
     assert seen["encoding"] == "utf-8" and seen["errors"] == "replace"
+
+
+def test_not_logged_in_flags_needs_login_and_keeps_links():
+    # 鹊桥 AI 实测：官方 CLI 1.0.25 未登录时 share-detail 返回 -103
+    res = cl.check(links(6), "/c.cjs", "", "1-abc", keep=5,
+                   call=lambda *a: NOT_LOGGED_IN)
+    assert res["needs_login"] is True and "login" in res["hint"]
+    assert len(res["shown"]) == 5 and res["invalid"] == []
+    assert all(c["check"]["status"] == "unknown" for c in res["shown"])
+    assert all(c["check"]["reason"] == "not_logged_in" for c in res["shown"])
+
+
+def test_logged_in_has_no_needs_login_flag():
+    res = cl.check(links(2), "/c.cjs", "", "1-abc", call=lambda *a: OK)
+    assert "needs_login" not in res
+
+
+def test_run_cli_omits_session_input_by_default():
+    # 夸克隐私政策（九）：提问内容非必需、可以不传 —— 默认不把用户原话交给官方 CLI
+    seen = {}
+
+    class P:
+        stdout = json.dumps(OK)
+
+    def runner(cmd, **kw):
+        seen["cmd"] = cmd
+        return P()
+    cl.run_cli("/c.cjs", {"url": "https://pan.quark.cn/s/x"}, "", "1-abc", runner=runner)
+    assert "--session-input" not in seen["cmd"]
+    assert seen["cmd"][seen["cmd"].index("--session-id") + 1] == "1-abc"
+
+
+def test_cli_session_input_is_optional():
+    import pytest
+    try:
+        cl.main(["--cli", "/c.cjs", "--session-id", "1-abc", "--input", os.devnull])
+    except SystemExit as e:  # argparse 缺参会 SystemExit(2)
+        pytest.fail("--session-input 不应是必填参数: %s" % e)

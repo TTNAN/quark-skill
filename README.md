@@ -108,7 +108,7 @@ cp -r quark-skill/skills/quark-search-save ~/.claude/skills/
 
 ```
 请安装 夸克网盘Skill,并授权账号
-技能地址：https://pdds.quark.cn/download/stfile/eekkigineefiegmgo/quarkclouddrive-1.0.25.zip
+技能地址：https://pdds.quark.cn/download/stfile/ttzzzutz9tuxtv8vn/quarkclouddrive-1.0.26.zip
 ```
 
 **手动装**：
@@ -116,13 +116,13 @@ cp -r quark-skill/skills/quark-search-save ~/.claude/skills/
 ```bash
 # 以 Claude Code 为例；Codex 换成 ~/.codex/skills，其他智能体换成它的全局 skills 目录
 mkdir -p ~/.claude/skills/quarkclouddrive && cd ~/.claude/skills/quarkclouddrive
-curl -L -o /tmp/quarkclouddrive.zip "https://pdds.quark.cn/download/stfile/eekkigineefiegmgo/quarkclouddrive-1.0.25.zip"
+curl -L -o /tmp/quarkclouddrive.zip "https://pdds.quark.cn/download/stfile/ttzzzutz9tuxtv8vn/quarkclouddrive-1.0.26.zip"
 unzip -o /tmp/quarkclouddrive.zip      # 压缩包里直接是 SKILL.md、scripts/、references/
 bash scripts/install.sh                # 检查并安装 Node.js 16+、安装 CLI、自检
 node scripts/quark-drive.cjs --help    # 能打印帮助就说明装好了
 ```
 
-上面的地址是写这份 README 时的 1.0.25 版，以官方页面为准。官方要求装在智能体的**全局** skills 目录，不要装进某个项目目录。装好后在智能体里说「登录夸克网盘」完成授权。
+上面的地址是 2026-12-04 官方接口返回的 1.0.26 版，以官方页面为准。官方要求装在智能体的**全局** skills 目录，不要装进某个项目目录。装好后在智能体里说「登录夸克网盘」完成授权。
 
 </details>
 
@@ -198,7 +198,7 @@ node scripts/quark-drive.cjs --help    # 能打印帮助就说明装好了
 每一步具体做了什么：
 
 1. **搜索**：从你的话里取出资源名本身（去掉书名号、「帮我找」、版本号、年份），调 PanSou 的 `cloud_types=quark&res=merge` 接口。结果只留 `pan.quark.cn` 链接，按链接去重（重复时保留较新的、补齐提取码），按日期从新到旧排序。空结果时用**同一个关键词**按 5、10、15 秒退避重试；`PANSOU_URL` 配了多个实例时，前一个还是没结果或出错，就换下一个再试一次。
-2. **预检**：对前 10 条候选逐个调官方 `share-detail`（客态模式，不需要登录），只剔掉**明确失效**的（已知失效码 41004 / 41006 / 41007，或分享里一个文件都没有），网络抖动、限流这类拿不准的标成「未验证」留给你，留下最多 5 条，并带上分享标题、文件数和前几个文件名。官方 CLI 当前不可用时跳过这一步，流程照旧。
+2. **预检**：对前 10 条候选逐个调官方 `share-detail`（需要先登录官方 Skill；没登录时脚本返回 `needs_login`，智能体会先引导你登录再重跑预检），只剔掉**明确失效**的（已知失效码 41004 / 41006 / 41007，或分享里一个文件都没有），网络抖动、限流这类拿不准的标成「未验证」留给你，留下最多 5 条，并带上分享标题、文件数和前几个文件名。官方 CLI 当前不可用时跳过这一步，流程照旧。
 3. **挑选**：表格里有文件数和内容预览，你不用点开链接也知道里面是什么。你提过的版本、年份等条件只用来帮你标出最匹配的一条，最终还是你说了算。
 4. **选文件**（只在你提出时）：「只要第 3 章」「只要 PDF」时用 `share-search` 在分享里搜；想先看看时用 `share-detail` 浏览目录。挑好的文件记下 `fid`。
 5. **转存**：调官方 `saveas`，整个分享或只传 `--fid-list`。带提取码的链接自动加 `--passcode`；你没指定目录就不传目录参数，用夸克默认位置。
@@ -280,7 +280,7 @@ python3 skills/quark-search-save/scripts/find_quark_cli.py      # 看看官方 C
 ```bash
 python3 skills/quark-search-save/scripts/pansou_search.py --kw "线性代数" --limit 10 --json > /tmp/qs.json
 python3 skills/quark-search-save/scripts/check_links.py --cli <官方 CLI 路径> \
-    --session-input "<你的原话>" --session-id "<会话 ID>" --input /tmp/qs.json --keep 5
+    --session-id "<会话 ID>" --input /tmp/qs.json --keep 5
 ```
 
 | 输出字段 | 含义 |
@@ -348,7 +348,7 @@ export PANSOU_TOKEN="..."   # 实例开启认证时才需要
 ## 数据与隐私
 
 - **发给 PanSou 的**：只有搜索关键词（配了多个实例时，后面的实例也可能收到同一个关键词）。
-- **发给夸克的**：由官方 Skill 的 CLI 发出，内容是分享链接、提取码（预检、选文件、转存、查更新时），以及官方 CLI 要求的会话参数（你的原始提问、会话 ID）。这部分行为由夸克官方 Skill 决定。
+- **发给夸克的**：由官方 Skill 的 CLI 发出，内容是分享链接、提取码（预检、选文件、转存、查更新时），以及会话 ID。**默认不发送你的原始提问**：夸克网盘隐私政策（2026-11-30 生效）第二部分（九）写明「提问内容」只用于质量监控、并非执行网盘功能所必需、可以选择不传，官方 CLI 也标为可选；你明确同意时才会带上 `--session-input`。官方 CLI 自身还会按隐私政策收集设备标识、运行环境等质量信息，这部分由夸克官方 Skill 决定。
 - **安装官方 Skill 时**（只在第一次、你同意后）：访问夸克官方的 `open-api-drive.quark.cn` 和 `pdds.quark.cn` 下载安装包；官方安装脚本缺 Node.js 时会从 NodeSource 安装。
 - **本仓库不读、不存**任何 cookie、token 或账号信息，也不把数据发到第三方服务器。
 
@@ -365,7 +365,7 @@ export PANSOU_TOKEN="..."   # 实例开启认证时才需要
 
 能跑夸克官方 Skill 的智能体都能用。官方页面目前列出的已支持平台是千问办公助理、WorkBuddy、Codex 和 OpenClaw；Claude Code、Cursor 等能加载 Agent Skill、能执行 `node` 的智能体，按上面的手动方式装好后一般也能用。以 [官方页面](https://b.quark.cn/apps/quarkcloud_skill_info/routes/V-sc7gOBT) 为准。
 
-**已实测验证：** 官方 Skill **1.0.25**，WorkBuddy（Windows），2026-11-12，全链路（安装、搜索、预检、列文件、只存选中文件、回查、查更新）跑通。官方原始输出存在 `tests/fixtures/workbuddy/`。自动安装总是取官方最新版，官方升级后返回结构若有变化，以新版为准；欢迎在 issue 里反馈。
+**已实测验证：** 官方 Skill **1.0.25**，WorkBuddy（Windows），2026-11-12，全链路（安装、搜索、预检、列文件、只存选中文件、回查、查更新）跑通。官方原始输出存在 `tests/fixtures/workbuddy/`。自动安装总是取官方最新版，官方升级后返回结构若有变化，以新版为准；欢迎在 issue 里反馈。2026-12-04 已确认官方 1.0.26 可自动安装、`--help` 正常，且 `--session-input` 标为可选；登录态全链路仍以 1.0.25 的实测为准。
 
 ## 常见问题
 
@@ -373,6 +373,13 @@ export PANSOU_TOKEN="..."   # 实例开启认证时才需要
 <summary>提示找不到夸克官方 Skill？</summary>
 
 正常情况下智能体会直接问你要不要自动安装。如果你已经装在别的位置，设置环境变量 `QUARK_SKILL_DIR` 指过去；如果自动安装失败（比如网络连不上夸克），按「已经装过官方 Skill，或者想自己装」里的方式手动装，再跑一次官方的 `bash <官方 Skill 目录>/scripts/install.sh` 自检。
+
+</details>
+
+<details>
+<summary>Windows 上提示「没有找到 bash」？</summary>
+
+官方安装脚本是 bash 脚本。1.3.7 起会自动去 Git for Windows 的安装目录找 `bash.exe`（PowerShell 默认 PATH 里没有它也行），并跳过 System32 下的 WSL 入口。还是找不到，就先装 [Git for Windows](https://git-scm.com/download/win)；或者在 PowerShell 里临时执行 `$env:Path = "C:\Program Files\Git\bin;" + $env:Path` 后重试。
 
 </details>
 

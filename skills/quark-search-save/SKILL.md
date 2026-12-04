@@ -4,7 +4,7 @@ description: >-
   对话里找网盘资源并一句话转存到夸克网盘。先调 PanSou 聚合搜索找夸克分享链接，转存前用官方 share-detail 剔除失效链接，再调夸克官方 Skill 的 saveas 全自动转存（可只存选中文件、可追更新增内容），全程不抓 cookie、不手动点、不部署新应用。触发词：找资源、搜课件、找一下 XX、帮我存到夸克、帮我把 XX 存到夸克网盘、把 XX 保存到夸克、只存第几章、这个分享有更新吗、把更新存下来、quark search / save。Find cloud-drive resources in chat and save them to Quark Drive: search PanSou for Quark share links, then transfer them with the official Quark Drive skill's saveas. Use when the user asks to find a resource and save it to Quark Drive.
 license: MIT
 metadata:
-  version: "1.3.6"
+  version: "1.3.7"
   repository: https://github.com/TTNAN/quark-skill
 ---
 
@@ -23,7 +23,8 @@ metadata:
    python3 <本 Skill 目录>/scripts/find_quark_cli.py --json
    ```
 
-   - `ok: true`：记下 `cli`（即 `<quark-cli>`）和 `skill_dir`（即 `<quark-skill-dir>`），本次对话复用。脚本已经跑过 `node <cli> --help` 验证能用；有多份时取的是版本最高的。
+   - `ok: true`：记下 `cli`（即 `<quark-cli>`）、`skill_dir`（即 `<quark-skill-dir>`）和 `bash`（即 `<bash>`），本次对话复用。脚本已经跑过 `node <cli> --help` 验证能用；有多份时取的是版本最高的。
+   - `bash` 是运行官方 `install.sh` 用的 bash 绝对路径。Windows 上 PowerShell 的 PATH 里常常没有 Git for Windows 的 bash，脚本会去 Git 的安装目录找（并跳过 System32 下的 WSL 入口）。下文凡是要跑 `install.sh`，都用 `"<bash>" <脚本路径>`，不要写裸的 `bash`。`bash` 为 `null`：告诉用户需要先装 Git for Windows（https://git-scm.com/download/win），装好后再继续。
    - `ok: false` 但有 `broken`：装过，但跑不起来（常见是没装 node 或文件不完整）。告诉用户原因，问他要不要重装；同意后对那个目录运行 `python3 <本 Skill 目录>/scripts/install_quark_skill.py --json --dir <broken[0].skill_dir> --force`，官方安装脚本会补装 Node.js 并自检。
    - `ok: false`：告诉用户“转存要用夸克官方的网盘 Skill，你还没装”，**问他要不要现在从夸克官方地址帮他装**。他同意后运行：
 
@@ -31,7 +32,7 @@ metadata:
      python3 <本 Skill 目录>/scripts/install_quark_skill.py --json
      ```
 
-     脚本会向夸克官方接口查最新版下载地址（只接受 `quark.cn` 的地址），下载官方 zip，解压到本 Skill 的同级目录 `quarkclouddrive`，再运行官方的 `scripts/install.sh`（检查并安装 Node.js 16+、安装 CLI、自检）。本仓库不附带任何夸克的文件。
+     脚本会向夸克官方接口查最新版下载地址（只接受 `quark.cn` 的地址），下载官方 zip，解压到本 Skill 的同级目录 `quarkclouddrive`，再运行官方的 `scripts/install.sh`（检查并安装 Node.js 16+、安装 CLI、自检）。Windows 上会自动找 Git for Windows 的 bash，PowerShell 里也能直接跑。本仓库不附带任何夸克的文件。
      - `ok: true`：用返回的 `cli`、`skill_dir` 作为 `<quark-cli>`、`<quark-skill-dir>`。然后**先读一遍 `<quark-skill-dir>/SKILL.md` 和 `<quark-skill-dir>/references/auth.md`**（官方 Skill 是刚装的，你还没加载它的规则），按官方规则输出首次安装的欢迎语，并用 `node <quark-cli> login` 引导用户登录授权（浏览器打不开时按官方流程让用户把授权码贴进对话，再 `login --token`）。登录成功后接着做用户原来的请求，不要让他再说一遍。
      - `ok: false`：把 `error` 原文告诉用户，附上 `official_page` 让他按官方页面手动安装，然后停下。
      - 用户想装到别的位置（例如 Codex 的 `~/.codex/skills`）时，加 `--dir <目录>/quarkclouddrive`。官方要求装在智能体的**全局** skills 目录，不要装进项目目录。
@@ -40,14 +41,13 @@ metadata:
 
 ## 调官方 CLI 的公共规则（每条命令都适用）
 
-- `--session-input` 和 `--session-id` 是官方 CLI 所有子命令的公共参数，**每次调用都必传**。
-  `--session-input` 逐字复制用户原始提问，禁止改写或摘要；
-  `--session-id` 在本次对话第一次调 CLI 时生成（如 `1784035443-a1b2c3`，即 `<unix 秒>-<6 位随机字母数字>`），同一对话后续复用。
-- 每次用户输入后，第一次调官方 CLI 前先跑一次官方自检：`bash <quark-skill-dir>/scripts/install.sh`。
+- `--session-id` 每次调用都传：在本次对话第一次调 CLI 时生成（如 `1784035443-a1b2c3`，即 `<unix 秒>-<6 位随机字母数字>`），同一对话后续复用。
+- **`--session-input`（用户原话）默认不传。** 夸克网盘隐私政策（2026-11-30 生效）第二部分（九）写明：CLI 收集的「提问内容」只用于质量监控，**并非执行网盘功能所必需**，可以配置不传；官方 CLI 的 `--help` 也标注为“可选”。即使官方 `quarkclouddrive/SKILL.md` 写着“必传”，在本 Skill 的流程里也不传。只有用户明确说“可以把我的提问发给夸克”时才加 `--session-input "<用户原话>"`（逐字复制，禁止改写或摘要）。
+- 每次用户输入后，第一次调官方 CLI 前先跑一次官方自检：`"<bash>" <quark-skill-dir>/scripts/install.sh`。
   返回 `success: true` 且 `updated: true` 时，本次业务命令额外带 `--skill-updated`，否则不带。
   （`install.sh` 是官方 Skill 的脚本，本仓库没有这个文件。）
 - 官方 CLI 每次返回的非空 `notice.text`，在业务结果之后另起一段原样展示，不得省略、概括或改写。
-- 下文命令里的 `<公共参数>` 指 `--session-input "<用户原话>" --session-id "<会话 ID>"`（以及需要时的 `--skill-updated`）。
+- 下文命令里的 `<公共参数>` 指 `--session-id "<会话 ID>"`（以及需要时的 `--skill-updated`；用户明确同意时再加 `--session-input`）。
 
 ## 工作流（缺一步都不算完成）
 
@@ -76,13 +76,14 @@ python3 <本 Skill 目录>/scripts/pansou_search.py --kw "<关键词>" --limit 1
 ### 第 2 步：预检链接（剔除失效的）
 
 ```bash
-python3 <本 Skill 目录>/scripts/check_links.py --cli <quark-cli> --session-input "<用户原话>" --session-id "<会话 ID>" --input <临时目录>/qs-search.json --keep 5
+python3 <本 Skill 目录>/scripts/check_links.py --cli <quark-cli> --session-id "<会话 ID>" --input <临时目录>/qs-search.json --keep 5
 ```
 
-脚本对每条候选调官方 `share-detail`（客态模式，不需要登录），只剔除**明确失效**的分享（已知失效码 41004 / 41006 / 41007，或分享里一个文件都没有），保留最多 5 条。网络抖动、限流、提取码问题等拿不准的情况一律标 `unknown`，留给用户决定。需要 `--skill-updated` 时也加上。
+脚本对每条候选调官方 `share-detail`（**需要已登录**：官方 CLI 1.0.25 实测未登录时返回 `-103`），只剔除**明确失效**的分享（已知失效码 41004 / 41006 / 41007，或分享里一个文件都没有），保留最多 5 条。网络抖动、限流、提取码问题等拿不准的情况一律标 `unknown`，留给用户决定。需要 `--skill-updated` 时也加上。
 
 - `shown`：要给用户看的候选，顺序不变。每条的 `check.status` 为 `valid`（附 `share_title`、`file_num` 首层条目数、`preview` 前几个文件名；有的话还附 `total_files` 分享里的文件总数和 `total_size` 总大小）或 `unknown`（没验出来，`check.msg` 是原因，照样可选）。
 - `invalid`：被剔除的条目，只需在表格下方用一句话说明“另有 N 条已失效，已略过”。
+- **`needs_login: true`：官方 CLI 还没登录，这一轮一条都没验成。** 先按官方 `references/auth.md` 用 `node <quark-cli> login` 引导用户授权；登录成功后用**同一个** `qs-search.json` 重跑一次本步骤（不要重新搜索）。用户不想登录时，照常列出 `shown`（文件数写“未登录，未验证”），并说明转存这一步无论如何都要登录。
 - `check_skipped: true`：官方 CLI 当前不可用（`reason` 原文），跳过预检，直接用 `shown`，流程照旧。
 - `notices` 非空：按公共规则原样展示。
 - `shown` 为空（全部失效）：告诉用户“搜到的这几条都失效了”，可以建议他换个说法后再让你搜。

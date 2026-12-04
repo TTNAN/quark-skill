@@ -74,3 +74,45 @@ def test_env_is_exclusive(tmp_path, monkeypatch):
 def test_version_key():
     assert fq.version_key("1.0.25") > fq.version_key("1.0.9")
     assert fq.version_key("") < fq.version_key("0.0.1")
+
+
+GIT_BASH = r"C:\Program Files\Git\bin\bash.exe"
+
+
+def test_find_bash_posix_uses_path():
+    assert fq.find_bash(which=lambda n: "/bin/" + n, is_windows=False) == "/bin/bash"
+
+
+def test_find_bash_windows_finds_git_bash_not_on_path():
+    # 鹊桥 AI 实测：装了 Git for Windows，但 PowerShell 的 PATH 里没有 bash
+    env = {"ProgramFiles": r"C:\Program Files"}
+    got = fq.find_bash(which=lambda n: None, env=env, isfile=lambda p: p == GIT_BASH, is_windows=True)
+    assert got == GIT_BASH
+
+
+def test_find_bash_windows_derives_from_git_exe():
+    which = {"git": r"D:\Tools\Git\cmd\git.exe"}.get
+    want = r"D:\Tools\Git\bin\bash.exe"
+    assert fq.find_bash(which=which, env={}, isfile=lambda p: p == want, is_windows=True) == want
+
+
+def test_find_bash_windows_skips_wsl_launcher():
+    which = {"bash": r"C:\Windows\System32\bash.exe"}.get
+    assert fq.find_bash(which=which, env={}, isfile=lambda p: False, is_windows=True) is None
+
+
+def test_find_bash_windows_falls_back_to_path_bash():
+    which = {"bash": r"C:\msys64\usr\bin\bash.exe"}.get
+    got = fq.find_bash(which=which, env={}, isfile=lambda p: False, is_windows=True)
+    assert got == r"C:\msys64\usr\bin\bash.exe"
+
+
+def test_json_reports_bash(tmp_path, monkeypatch, capsys):
+    cli = tmp_path / "quarkclouddrive" / "scripts" / "quark-drive.cjs"
+    cli.parent.mkdir(parents=True)
+    cli.write_text("// stub")
+    monkeypatch.setenv("QUARK_SKILL_DIR", str(tmp_path / "quarkclouddrive"))
+    monkeypatch.setattr(fq, "verify_cli", lambda cli: None)
+    monkeypatch.setattr(fq, "find_bash", lambda: "/x/bash")
+    fq.main(["--json"])
+    assert json.loads(capsys.readouterr().out)["bash"] == "/x/bash"

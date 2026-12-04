@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
-"""转存前先验一遍候选链接（调用夸克官方 CLI 的 share-detail，客态模式无需登录）。
+"""转存前先验一遍候选链接（调用夸克官方 CLI 的 share-detail）。
+
+注意：官方 CLI 1.0.25 实测未登录时 share-detail 直接返回 code -103（未登录），
+此时本脚本返回 needs_login: true，所有链接只能标 unknown——先走官方 login 再预检。
 
 读 pansou_search.py --json 的输出，对每条链接调用：
   node <quark-cli> share-detail --url <链接> [--passcode <提取码>] --size 20 \
-       --session-input "<用户原话>" --session-id "<会话 ID>"
+       --session-id "<会话 ID>" [--session-input "<用户原话>"]
+--session-input 默认不传：夸克网盘隐私政策（2026-11-30 生效）第二部分（九）写明
+「提问内容」并非 CLI 执行网盘功能所必需，仅用于质量监控，可以选择不传；
+官方 CLI 1.0.26 的 --help 也标注为「可选」。只有用户明确同意时才传。
 然后把明确失效的剔除（只认已知失效码），有效的补上分享标题、文件数和内容预览。
 拿不准的（网络抖动、限流、未知错误）一律标 unknown 留给用户。进度打到 stderr。
 
 用法：
   python3 pansou_search.py --kw "线性代数" --limit 10 --json > /tmp/qs.json
-  python3 check_links.py --cli <quark-cli> --session-input "<用户原话>" \
-      --session-id "<会话 ID>" --input /tmp/qs.json --keep 5
+  python3 check_links.py --cli <quark-cli> --session-id "<会话 ID>" \
+      --input /tmp/qs.json --keep 5
 
 只调用官方 CLI，不直接请求任何夸克接口。
 """
@@ -26,6 +32,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 DEAD_ERRNOS = {41004, 41006, 41007}
 _ERRNO_RE = re.compile(r"errno\s*[=:]\s*(\d+)")
 PREVIEW = 3
+# 官方 CLI 的「未登录」：code -103（官方 1.0.25 实测），msg 形如「未登录，请先执行 login 命令完成登录授权」
+NOT_LOGGED_IN_CODES = {-103}
 
 
 def human_size(n):
@@ -56,7 +64,7 @@ def last_result(stdout):
 
 
 def classify(result):
-    """返回 (status, info)。status: valid / invalid / unknown / runtime。"""
+    """返回 (status, info)。status: valid / invalid / unknown / runtime / needs_login。"""
     if not result:
         return "unknown", {"msg": "官方 CLI 没有返回结果"}
     code = result.get("code")
@@ -84,6 +92,8 @@ def classify(result):
         if isinstance(share_info.get("size"), int) and share_info["size"] > 0:
             info["total_size"] = human_size(share_info["size"])
         return "valid", info
+    if code in NOT_LOGGED_IN_CODES or "未登录" in msg:
+        return "needs_login", {"msg": msg, "errno": None}
     if result.get("action") == "runtime":
         return "runtime", {"msg": msg}
     errno = errno_of(result)
@@ -105,7 +115,9 @@ def errno_of(result):
 
 def run_cli(cli, link, session_input, session_id, skill_updated=False, timeout=20, runner=subprocess.run):
     cmd = ["node", cli, "share-detail", "--url", link["url"], "--size", "20",
-           "--session-input", session_input, "--session-id", session_id]
+           "--session-id", session_id]
+    if session_input:  # 默认不传用户原话，见文件头说明
+        cmd += ["--session-input", session_input]
     if link.get("needs_passcode") and link.get("password"):
         cmd += ["--passcode", link["password"]]
     if skill_updated:
@@ -122,7 +134,8 @@ def run_cli(cli, link, session_input, session_id, skill_updated=False, timeout=2
     return last_result(proc.stdout)
 
 
-STATUS_TEXT = {"valid": "可用", "invalid": "已失效", "unknown": "未验证", "runtime": "CLI 不可用"}
+STATUS_TEXT = {"valid": "可用", "invalid": "已失效", "unknown": "未验证", "runtime": "CLI 不可用",
+               "needs_login": "未登录，未验证"}
 
 
 def check(links, cli, session_input, session_id, keep=5, workers=3, skill_updated=False,
@@ -158,19 +171,31 @@ def check(links, cli, session_input, session_id, keep=5, workers=3, skill_update
         return {"ok": True, "check_skipped": True, "reason": checked[0]["check"]["msg"],
                 "shown": links[:keep], "invalid": [], "notices": notices}
 
+    # 未登录：官方 CLI 一条都验不了。不判死，标 unknown 交回，并让智能体先引导 login 再重跑预检。
+    needs_login = any(c["check"]["status"] == "needs_login" for c in checked)
+    for c in checked:
+        if c["check"]["status"] == "needs_login":
+            c["check"]["status"] = "unknown"
+            c["check"]["reason"] = "not_logged_in"
+
     shown = [c for c in checked if c["check"]["status"] != "invalid"][:keep]
     invalid = [{"title": c["title"], "url": c["url"], "msg": c["check"]["msg"],
                 "errno": c["check"].get("errno")}
                for c in checked if c["check"]["status"] == "invalid"]
-    return {"ok": True, "check_skipped": False, "checked": len(checked),
-            "valid_count": sum(1 for c in checked if c["check"]["status"] == "valid"),
-            "shown": shown, "invalid": invalid, "notices": notices}
+    out = {"ok": True, "check_skipped": False, "checked": len(checked),
+           "valid_count": sum(1 for c in checked if c["check"]["status"] == "valid"),
+           "shown": shown, "invalid": invalid, "notices": notices}
+    if needs_login:
+        out["needs_login"] = True
+        out["hint"] = "官方 CLI 未登录，预检没法做。先运行官方 login 完成授权，再重跑本脚本。"
+    return out
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="用夸克官方 CLI 的 share-detail 预检候选链接")
     ap.add_argument("--cli", required=True, help="夸克官方 CLI 路径（find_quark_cli.py 返回的 cli）")
-    ap.add_argument("--session-input", required=True, help="用户原始提问，逐字复制")
+    ap.add_argument("--session-input", default="",
+                    help="用户原始提问（默认不传；仅用于夸克质量监控，非必需，用户明确同意时才填）")
     ap.add_argument("--session-id", required=True, help="本次对话的会话 ID")
     ap.add_argument("--input", default="-", help="pansou_search.py --json 的输出文件（默认读标准输入）")
     ap.add_argument("--keep", type=int, default=5, help="最多保留几条可用链接（默认 5）")

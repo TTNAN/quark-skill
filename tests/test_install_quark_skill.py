@@ -155,6 +155,26 @@ def test_setup_fails_when_help_breaks(tmp_path):
     d = _skill(tmp_path)
 
     def run(cmd, t):
-        return _P(0) if cmd[0] == "bash" else _P(2, "", "SyntaxError")
+        return _P(0) if cmd[0].endswith("bash") else _P(2, "", "SyntaxError")
     with pytest.raises(iq.InstallError):
         iq.run_official_setup(d, run=run, which=_which)
+
+
+def test_setup_uses_found_bash_path(tmp_path):
+    # Windows：PowerShell 的 PATH 里没有 bash，也要用 Git for Windows 的 bash.exe 跑 install.sh
+    d = _skill(tmp_path)
+    seen = []
+
+    def run(cmd, t):
+        seen.append(cmd)
+        return _P(0)
+    gitbash = r"C:\Program Files\Git\bin\bash.exe"
+    iq.run_official_setup(d, run=run, which=_which, bash=gitbash)
+    assert seen[0][0] == gitbash
+
+
+def test_setup_without_bash_explains_how_to_fix(tmp_path):
+    d = _skill(tmp_path)
+    with pytest.raises(iq.InstallError) as e:
+        iq.run_official_setup(d, run=lambda cmd, t: _P(0), which=lambda n: None)
+    assert "Git" in str(e.value) and "PowerShell" in str(e.value)

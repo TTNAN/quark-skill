@@ -3,7 +3,11 @@
 
 用法：
     python3 find_quark_cli.py          # 找到就打印绝对路径，退出码 0
-    python3 find_quark_cli.py --json   # {"ok": true, "cli": ..., "skill_dir": ...}
+    python3 find_quark_cli.py --json   # {"ok": true, "cli": ..., "skill_dir": ..., "bash": ...}
+
+--json 还会返回 bash：运行官方 scripts/install.sh 要用的 bash 绝对路径。
+Windows 的 PowerShell 默认 PATH 里常常没有 Git for Windows 的 bash，
+这里会去 Git 的常见安装位置找，找不到为 null。
 
 查找规则：
 1. 环境变量 QUARK_SKILL_DIR 指定时只认它（用户明确指定，不再比较）。
@@ -18,6 +22,7 @@
 import argparse
 import glob
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -45,6 +50,59 @@ def candidates():
         yield path
     for path in sorted(glob.glob(os.path.expanduser("~/.*/*/skills/" + SKILL_NAME))):
         yield path
+
+
+def _windows_bash_candidates(env, which):
+    """Windows 上 Git for Windows 自带 bash 的常见位置（按优先级）。"""
+    out = []
+    git = which("git")
+    if git:
+        # ...\Git\cmd\git.exe 或 ...\Git\bin\git.exe  ->  ...\Git\bin\bash.exe
+        root = ntpath.dirname(ntpath.dirname(git))
+        out.append(ntpath.join(root, "bin", "bash.exe"))
+        out.append(ntpath.join(root, "usr", "bin", "bash.exe"))
+    for var in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"):
+        base = env.get(var)
+        if base:
+            out.append(ntpath.join(base, "Git", "bin", "bash.exe"))
+    local = env.get("LOCALAPPDATA")
+    if local:
+        out.append(ntpath.join(local, "Programs", "Git", "bin", "bash.exe"))
+    out.append(r"C:\Program Files\Git\bin\bash.exe")
+    seen, uniq = set(), []
+    for p in out:
+        k = p.lower()
+        if k not in seen:
+            seen.add(k)
+            uniq.append(p)
+    return uniq
+
+
+def _is_wsl_launcher(path):
+    r"""C:\Windows\System32\bash.exe（以及 WindowsApps 里的）是 WSL 入口，跑不了这里的 Windows 路径脚本。"""
+    low = path.replace("/", "\\").lower()
+    return "\\windows\\system32\\" in low or "\\windowsapps\\" in low
+
+
+def find_bash(which=shutil.which, env=None, isfile=os.path.isfile, is_windows=None):
+    """返回可用 bash 的绝对路径，找不到返回 None。
+
+    非 Windows：直接用 PATH 里的 bash。
+    Windows：优先 Git for Windows 的 bash（PowerShell 默认 PATH 里常常没有它），
+    其次才是 PATH 里的 bash，并跳过 System32 下的 WSL 入口。
+    """
+    env = os.environ if env is None else env
+    if is_windows is None:
+        is_windows = os.name == "nt"
+    if not is_windows:
+        return which("bash")
+    for path in _windows_bash_candidates(env, which):
+        if isfile(path):
+            return path
+    found = which("bash")
+    if found and not _is_wsl_launcher(found):
+        return found
+    return None
 
 
 def read_version(skill_dir):
@@ -114,7 +172,8 @@ def main(argv=None):
     skill_dir, cli, checked, broken = find(verify=None if args.no_verify else verify_cli)
     if args.json:
         out = {"ok": bool(cli), "cli": cli, "skill_dir": skill_dir,
-               "version": read_version(skill_dir) if skill_dir else ""}
+               "version": read_version(skill_dir) if skill_dir else "",
+               "bash": find_bash()}
         if broken:
             out["broken"] = broken
         if not cli:
